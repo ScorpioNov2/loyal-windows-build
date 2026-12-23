@@ -1,0 +1,52 @@
+name: Build Loyal llama-server Windows CUDA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Install CUDA Toolkit
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '12.6.0'
+
+      - name: Clone and Patch llama.cpp
+        shell: pwsh
+        run: |
+          $hf_domain = "https://huggingface.co"
+          $hf_path   = "/LoyalAI/loyal-6gb/resolve/main/runtime"
+          $gh_domain = "https://github.com"
+          $gh_path   = "/ggml-org/llama.cpp.git"
+
+          curl.exe -fL "$hf_domain$hf_path/llama-cpp-base-commit.txt" -o commit.txt
+          curl.exe -fL "$hf_domain$hf_path/llama-cpp-explicit-post.patch" -o loyal.patch
+
+          git clone "$gh_domain$gh_path"
+          cd llama.cpp
+          $rev = (Get-Content ..\commit.txt -Raw).Trim()
+          git checkout $rev
+          git apply ..\loyal.patch
+
+      - name: Build llama-server (RTX 4060 sm_89)
+        shell: pwsh
+        run: |
+          cd llama.cpp
+          cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="89" -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build --config Release -j --target llama-server
+
+      - name: Package Binary and CUDA DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release_pkg
+          Copy-Item llama.cpp\build\bin\Release\* release_pkg\
+          Copy-Item "$env:CUDA_PATH\bin\cudart64_*.dll" release_pkg\
+          Copy-Item "$env:CUDA_PATH\bin\cublas64_*.dll" release_pkg\
+          Copy-Item "$env:CUDA_PATH\bin\cublasLt64_*.dll" release_pkg\
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-server-loyal-win-cuda
+          path: release_pkg/
