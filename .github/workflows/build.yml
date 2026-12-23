@@ -12,6 +12,9 @@ jobs:
         with:
           cuda: '12.6.0'
 
+      - name: Setup MSVC Environment
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Clone and Patch llama.cpp
         shell: pwsh
         run: |
@@ -33,14 +36,14 @@ jobs:
         shell: pwsh
         run: |
           cd llama.cpp
-          cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="89" -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
-          cmake --build build --config Release -j --target llama-server
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="89" -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build -j --target llama-server
 
       - name: Package Binary and CUDA DLLs
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path release_pkg
-          Copy-Item llama.cpp\build\bin\Release\* release_pkg\
+          Copy-Item llama.cpp\build\bin\* release_pkg\
           Copy-Item "$env:CUDA_PATH\bin\cudart64_*.dll" release_pkg\
           Copy-Item "$env:CUDA_PATH\bin\cublas64_*.dll" release_pkg\
           Copy-Item "$env:CUDA_PATH\bin\cublasLt64_*.dll" release_pkg\
